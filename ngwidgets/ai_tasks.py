@@ -20,6 +20,7 @@ class APIConfig:
     base_url: str = (
         "https://openrouter.ai/api/v1"  # The endpoint URL for the LLM API provider
     )
+    key_required: bool = True  # False for an endpoint that needs no API key
 
 
 @lod_storable
@@ -202,11 +203,13 @@ class AITasks:
                 self._llms[llm_cache_key] = VisionLLM(
                     model=model.name,
                     base_url=self.api.base_url,
+                    key_required=self.api.key_required,
                 )
             else:
                 self._llms[llm_cache_key] = LLM(
                     model=model.name,
                     base_url=self.api.base_url,
+                    key_required=self.api.key_required,
                 )
 
         llm = self._llms[llm_cache_key]

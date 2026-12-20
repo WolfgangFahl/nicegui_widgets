@@ -6,8 +6,10 @@ Created on 2026-12-20
 
 import contextlib
 import io
+import os
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import List
 from unittest.mock import patch
 
@@ -44,6 +46,35 @@ class EchoLLM:
     def ask(self, prompt_text: str, model: str = None, temperature: float = 0.7) -> str:
         self.prompts.append(prompt_text)
         return f"echo: {prompt_text}"
+
+
+class FakeOpenAI:
+    """
+    OpenAI client replacement that needs no endpoint and records its requests
+    """
+
+    instances: List["FakeOpenAI"] = []
+
+    def __init__(self, api_key: str = None, base_url: str = None):
+        self.api_key = api_key
+        self.base_url = base_url
+        self.requests: List[dict] = []
+        completions = SimpleNamespace(create=self.create)
+        self.chat = SimpleNamespace(completions=completions)
+        FakeOpenAI.instances.append(self)
+
+    def create(self, **kwargs) -> SimpleNamespace:
+        """
+        record the request and answer it
+        """
+        self.requests.append(kwargs)
+        message = SimpleNamespace(content="6")
+        chat_completion = SimpleNamespace(
+            choices=[SimpleNamespace(message=message)],
+            usage=SimpleNamespace(total_tokens=7),
+            model=kwargs.get("model"),
+        )
+        return chat_completion
 
 
 class TestAITaskCmd(Basetest):
@@ -154,3 +185,39 @@ class TestAITaskCmd(Basetest):
             self.assertEqual(yaml_path, AITasks.get_default_yaml_path())
             ai_tasks = AITasks.load_from_yaml_file(str(yaml_path))
             self.assertIn("summarize", ai_tasks.tasks)
+
+    def test_key_not_required(self):
+        """
+        test an endpoint without API key of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/109
+        """
+        base_url = "base_url: http://localhost:1/v1"
+        yaml_text = AI_TASKS_YAML.replace(
+            base_url, f"{base_url}\n    key_required: false"
+        )
+        self.config.write_text(yaml_text, encoding="utf-8")
+        # neither a key in the environment nor in the key files
+        home = self.temp_dir / "home"
+        home.mkdir()
+        key_names = ["OPENAI_API_KEY", "OPENROUTER_API_KEY"]
+        env = {k: v for k, v in os.environ.items() if k not in key_names}
+        argv = ["--config", str(self.config), "--task", "summarize", "--prompt", "2*3"]
+        FakeOpenAI.instances = []
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch.object(Path, "home", return_value=home),
+            patch("ngwidgets.llm.OpenAI", FakeOpenAI),
+        ):
+            # an endpoint that requires a key has no client without one
+            llm = LLM(base_url="http://localhost:1/v1")
+            self.assertFalse(llm.available())
+            self.assertEqual(0, len(FakeOpenAI.instances))
+            exit_code, output = self.run_cmd(argv)
+        self.assertEqual(0, exit_code)
+        self.assertEqual("6\n", output)
+        self.assertEqual(1, len(FakeOpenAI.instances))
+        client = FakeOpenAI.instances[0]
+        self.assertEqual(LLM.NO_KEY, client.api_key)
+        self.assertEqual(1, len(client.requests))
+        prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
+        self.assertEqual(1, len(prompt_logs))

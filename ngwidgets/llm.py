@@ -33,6 +33,8 @@ class LLM(BaseLLM):
     # Define a constant for the average token character length
     AVERAGE_TOKEN_CHAR_LEN = 4
     DEFAULT_MODEL = "gpt-4o-mini"
+    # placeholder the client needs for an endpoint without API key
+    NO_KEY = "no-key-required"
 
     def __init__(
         self,
@@ -41,6 +43,7 @@ class LLM(BaseLLM):
         force_key: bool = False,
         prompts_filepath: str = None,
         base_url: str = None,
+        key_required: bool = True,
     ):
         """
         constructor
@@ -51,15 +54,21 @@ class LLM(BaseLLM):
             force_key(bool): if True, raise ValueError if no key is available
             prompts_filepath(str): the filepath for the prompt logging
             base_url(str): custom base URL (e.g. https://openrouter.ai/api/v1)
+            key_required(bool): if False the endpoint needs no API key
+                and no key is looked up
         """
         self.client = None
         self.model = model
         self.token_size_limit = LLM.MODEL_SIZE_LIMITS.get(model, 4096)
         self.char_size_limit = self.token_size_limit * LLM.AVERAGE_TOKEN_CHAR_LEN
         self.base_url = base_url
+        self.key_required = key_required
 
         # Resolve API Key
-        self.api_key = self.get_api_key(api_key)
+        if key_required:
+            self.api_key = self.get_api_key(api_key)
+        else:
+            self.api_key = api_key or LLM.NO_KEY
 
         if self.api_key is None:
             if force_key:
@@ -218,9 +227,14 @@ class VisionLLM(LLM):
         model="gpt-4o-mini",
         force_key: bool = False,
         base_url: str = None,
+        key_required: bool = True,
     ):
         super().__init__(
-            api_key=api_key, model=model, force_key=force_key, base_url=base_url
+            api_key=api_key,
+            model=model,
+            force_key=force_key,
+            base_url=base_url,
+            key_required=key_required,
         )
 
     def analyze_image(
