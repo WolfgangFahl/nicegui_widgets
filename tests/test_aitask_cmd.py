@@ -221,3 +221,36 @@ class TestAITaskCmd(Basetest):
         self.assertEqual(1, len(client.requests))
         prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
         self.assertEqual(1, len(prompt_logs))
+
+    def test_context_length(self):
+        """
+        test the size limit from the context length of the model of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/106
+        """
+        base_url = "base_url: http://localhost:1/v1"
+        keyless_yaml = AI_TASKS_YAML.replace(
+            base_url, f"{base_url}\n    key_required: false"
+        )
+        self.config.write_text(keyless_yaml, encoding="utf-8")
+        name = "name: test/echo"
+        yaml_text = keyless_yaml.replace(name, f"{name}\n        context_length: 8192")
+        argv = ["--config", str(self.config), "--task", "summarize"]
+        argv.extend(["--prompt", "x" * 20000])
+        home = self.temp_dir / "home"
+        home.mkdir()
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch("ngwidgets.llm.OpenAI", FakeOpenAI),
+        ):
+            # the default limit of 4096 tokens for a model that is not
+            # in MODEL_SIZE_LIMITS is too small
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                exit_code, _output = self.run_cmd(argv)
+            self.assertEqual(2, exit_code)
+            self.assertIn("exceeds size limit of 16384", stderr.getvalue())
+            # the context length of the model is sufficient
+            self.config.write_text(yaml_text, encoding="utf-8")
+            exit_code, output = self.run_cmd(argv)
+        self.assertEqual(0, exit_code)
+        self.assertEqual("6\n", output)

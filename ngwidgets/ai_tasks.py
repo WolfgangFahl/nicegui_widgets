@@ -204,12 +204,14 @@ class AITasks:
                     model=model.name,
                     base_url=self.api.base_url,
                     key_required=self.api.key_required,
+                    token_size_limit=model.context_length,
                 )
             else:
                 self._llms[llm_cache_key] = LLM(
                     model=model.name,
                     base_url=self.api.base_url,
                     key_required=self.api.key_required,
+                    token_size_limit=model.context_length,
                 )
 
         llm = self._llms[llm_cache_key]

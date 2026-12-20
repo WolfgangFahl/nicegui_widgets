@@ -44,6 +44,7 @@ class LLM(BaseLLM):
         prompts_filepath: str = None,
         base_url: str = None,
         key_required: bool = True,
+        token_size_limit: int = None,
     ):
         """
         constructor
@@ -56,10 +57,14 @@ class LLM(BaseLLM):
             base_url(str): custom base URL (e.g. https://openrouter.ai/api/v1)
             key_required(bool): if False the endpoint needs no API key
                 and no key is looked up
+            token_size_limit(int): the size limit in tokens, if None the
+                limit of MODEL_SIZE_LIMITS for the model
         """
         self.client = None
         self.model = model
-        self.token_size_limit = LLM.MODEL_SIZE_LIMITS.get(model, 4096)
+        if token_size_limit is None:
+            token_size_limit = LLM.MODEL_SIZE_LIMITS.get(model, 4096)
+        self.token_size_limit = token_size_limit
         self.char_size_limit = self.token_size_limit * LLM.AVERAGE_TOKEN_CHAR_LEN
         self.base_url = base_url
         self.key_required = key_required
@@ -228,6 +233,7 @@ class VisionLLM(LLM):
         force_key: bool = False,
         base_url: str = None,
         key_required: bool = True,
+        token_size_limit: int = None,
     ):
         super().__init__(
             api_key=api_key,
@@ -235,6 +241,7 @@ class VisionLLM(LLM):
             force_key=force_key,
             base_url=base_url,
             key_required=key_required,
+            token_size_limit=token_size_limit,
         )
 
     def analyze_image(
