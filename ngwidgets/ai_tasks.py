@@ -89,6 +89,8 @@ class TaskConfig:
     )
     description: Optional[str] = None  # Description of what this specific task achieves
     input_type: str = "text"  # The required input modality (e.g., 'text', 'vision')
+    system: Optional[str] = None  # system message sent before the prompt
+    temperature: Optional[float] = None  # sampling temperature of the task
 
 
 @lod_storable
@@ -230,9 +232,20 @@ class AITasks:
                     f"Vision task '{task_name}' requires 'image_path' parameter"
                 )
             response = llm.analyze_image(
-                image_path=params["image_path"], prompt_text=prompt_text
+                image_path=params["image_path"],
+                prompt_text=prompt_text,
+                temperature=task.temperature,
+                system=task.system,
             )
         else:
-            response = llm.ask(prompt_text=prompt_text, model=model.name)
+            temperature = task.temperature
+            if temperature is None:
+                temperature = LLM.DEFAULT_TEMPERATURE
+            response = llm.ask(
+                prompt_text=prompt_text,
+                model=model.name,
+                temperature=temperature,
+                system=task.system,
+            )
 
         return response

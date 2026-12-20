@@ -43,7 +43,13 @@ class EchoLLM:
     def __init__(self):
         self.prompts: List[str] = []
 
-    def ask(self, prompt_text: str, model: str = None, temperature: float = 0.7) -> str:
+    def ask(
+        self,
+        prompt_text: str,
+        model: str = None,
+        temperature: float = 0.7,
+        system: str = None,
+    ) -> str:
         self.prompts.append(prompt_text)
         return f"echo: {prompt_text}"
 
@@ -280,3 +286,34 @@ class TestAITaskCmd(Basetest):
         self.assertEqual(0, exit_code)
         request = FakeOpenAI.instances[0].requests[0]
         self.assertEqual({"reasoning_effort": "none"}, request["extra_body"])
+
+    def test_system_and_temperature(self):
+        """
+        test the system message and the temperature of a task of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/110
+        """
+        base_url = "base_url: http://localhost:1/v1"
+        yaml_text = AI_TASKS_YAML.replace(
+            base_url, f"{base_url}\n    key_required: false"
+        )
+        model = "        model: echo"
+        system = "        system: Answer with the number only.\n        temperature: 0"
+        yaml_text = yaml_text.replace(model, f"{model}\n{system}")
+        self.config.write_text(yaml_text, encoding="utf-8")
+        argv = ["--config", str(self.config), "--task", "summarize", "--prompt", "2*3"]
+        home = self.temp_dir / "home"
+        home.mkdir()
+        FakeOpenAI.instances = []
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch("ngwidgets.llm.OpenAI", FakeOpenAI),
+        ):
+            exit_code, _output = self.run_cmd(argv)
+        self.assertEqual(0, exit_code)
+        request = FakeOpenAI.instances[0].requests[0]
+        self.assertEqual(0, request["temperature"])
+        expected = [
+            {"role": "system", "content": "Answer with the number only."},
+            {"role": "user", "content": "Summarize the document.\n\n2*3"},
+        ]
+        self.assertEqual(expected, request["messages"])

@@ -33,6 +33,7 @@ class LLM(BaseLLM):
     # Define a constant for the average token character length
     AVERAGE_TOKEN_CHAR_LEN = 4
     DEFAULT_MODEL = "gpt-4o-mini"
+    DEFAULT_TEMPERATURE = 0.7
     # placeholder the client needs for an endpoint without API key
     NO_KEY = "no-key-required"
 
@@ -193,9 +194,41 @@ class LLM(BaseLLM):
         """
         return self.client is not None
 
-    def ask(self, prompt_text: str, model: str = None, temperature: float = 0.7) -> str:
+    def get_messages(self, content, system: str = None) -> list:
+        """
+        get the messages of a request
+
+        Args:
+            content: the content of the user message
+            system(str): optional system message
+
+        Returns:
+            list: the system message if given and the user message
+        """
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": content})
+        return messages
+
+    def ask(
+        self,
+        prompt_text: str,
+        model: str = None,
+        temperature: float = DEFAULT_TEMPERATURE,
+        system: str = None,
+    ) -> str:
         """
         ask a prompt
+
+        Args:
+            prompt_text(str): the prompt
+            model(str): the model to use, the model of this LLM if None
+            temperature(float): the sampling temperature
+            system(str): optional system message
+
+        Returns:
+            str: the response of the model
         """
         if len(prompt_text) > self.char_size_limit:
             raise ValueError(
@@ -208,7 +241,7 @@ class LLM(BaseLLM):
 
         chat_completion = self.client.chat.completions.create(
             model=model,
-            messages=[{"role": "user", "content": prompt_text}],
+            messages=self.get_messages(prompt_text, system),
             temperature=temperature,
             extra_headers=self._get_extra_headers(),
             extra_body=self.options,
@@ -252,10 +285,26 @@ class VisionLLM(LLM):
         )
 
     def analyze_image(
-        self, image_path: str, prompt_text: str, auth: dict = None
+        self,
+        image_path: str,
+        prompt_text: str,
+        auth: dict = None,
+        temperature: float = None,
+        system: str = None,
     ) -> str:
         """
         Analyze an image with a given prompt
+
+        Args:
+            image_path(str): the path or url of the image
+            prompt_text(str): the prompt
+            auth(dict): optional username and password for an image url
+            temperature(float): the sampling temperature,
+                the default of the endpoint if None
+            system(str): optional system message
+
+        Returns:
+            str: the response of the model
         """
         start_time = datetime.now()
         if image_path.startswith("http"):
@@ -276,19 +325,16 @@ class VisionLLM(LLM):
                     "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"},
                 }
 
-        messages = [
-            {
-                "role": "user",
-                "content": [{"type": "text", "text": prompt_text}, image_content],
-            }
-        ]
-
-        chat_completion = self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            extra_headers=self._get_extra_headers(),
-            extra_body=self.options,
-        )
+        content = [{"type": "text", "text": prompt_text}, image_content]
+        request = {
+            "model": self.model,
+            "messages": self.get_messages(content, system),
+            "extra_headers": self._get_extra_headers(),
+            "extra_body": self.options,
+        }
+        if temperature is not None:
+            request["temperature"] = temperature
+        chat_completion = self.client.chat.completions.create(**request)
 
         result = chat_completion.choices[0].message.content
         new_prompt = Prompt.from_chat(
