@@ -4,9 +4,9 @@ Created on 2025-12-08
 @author: wf
 """
 
-from dataclasses import field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from basemkit.yamlable import lod_storable
 
@@ -94,6 +94,28 @@ class TaskConfig:
     log_prompts: bool = True  # False to keep the prompts out of the prompt log
 
 
+@dataclass
+class TaskCheck:
+    """
+    result of a single check of a task configuration
+    """
+
+    name: str  # what has been checked
+    ok: bool  # True if the check passed
+    message: str  # the finding
+
+    def __str__(self) -> str:
+        """
+        get the check as a line
+
+        Returns:
+            str: the marker, the name and the message
+        """
+        marker = "✅" if self.ok else "❌"
+        text = f"{marker} {self.name}: {self.message}"
+        return text
+
+
 @lod_storable
 class AITasks:
     """Complete AI configuration managing APIs, Models, and Tasks"""
@@ -106,6 +128,7 @@ class AITasks:
         default_factory=dict
     )  # Dictionary of defined tasks, keyed by task name
     _instance: Optional["AITasks"] = None  # Singleton instance storage
+    TEST_PROMPT = "2*3"  # minimal prompt for the round trip of check_task
     _llms: Dict[str, LLM] = field(
         default_factory=dict
     )  # Runtime cache of instantiated LLM clients
@@ -148,6 +171,128 @@ class AITasks:
 
         return cls._instance
 
+    def get_task_and_model(
+        self, task_name: str, model_name: Optional[str] = None
+    ) -> Tuple[TaskConfig, str, ModelConfig]:
+        """
+        get the configuration of a task and of its model
+
+        Args:
+            task_name: Key of the task in configuration.
+            model_name: Optional override for the model key.
+
+        Returns:
+            Tuple[TaskConfig, str, ModelConfig]: the task, the key of the model
+            and the model
+
+        Raises:
+            ValueError: if the task or the model is unknown or the model
+                does not support the input type of the task
+        """
+        if task_name not in self.tasks:
+            available = ", ".join(self.tasks.keys())
+            raise ValueError(f"Unknown task '{task_name}'. Available: {available}")
+        task = self.tasks[task_name]
+        target_model_name = model_name if model_name is not None else task.model
+        if target_model_name is None:
+            raise ValueError(f"No model specified for task '{task_name}'")
+        if target_model_name not in self.models:
+            available = ", ".join(self.models.keys())
+            raise ValueError(
+                f"Unknown model '{target_model_name}'. Available: {available}"
+            )
+        model = self.models[target_model_name]
+        if task.input_type not in model.input_types:
+            supported = ", ".join(model.input_types)
+            raise ValueError(
+                f"Model '{target_model_name}' does not support input type '{task.input_type}'. "
+                f"Supported types: {supported}"
+            )
+        return task, target_model_name, model
+
+    def get_llm(self, task: TaskConfig, model_key: str, model: ModelConfig) -> LLM:
+        """
+        get the cached LLM for the given task and model
+
+        Args:
+            task: the task configuration
+            model_key: the key of the model in the models dictionary
+            model: the model configuration
+
+        Returns:
+            LLM: a VisionLLM for a vision task, an LLM otherwise
+        """
+        llm_cache_key = f"{model_key}-{task.input_type}"
+        if llm_cache_key not in self._llms:
+            llm_class = VisionLLM if task.input_type == "vision" else LLM
+            self._llms[llm_cache_key] = llm_class(
+                model=model.name,
+                base_url=self.api.base_url,
+                key_required=self.api.key_required,
+                token_size_limit=model.context_length,
+                options=model.options,
+            )
+        llm = self._llms[llm_cache_key]
+        return llm
+
+    def check_task(
+        self,
+        task_name: str,
+        model_name: Optional[str] = None,
+        prompt: Optional[str] = None,
+        input_text: Optional[str] = None,
+    ) -> List[TaskCheck]:
+        """
+        check the configuration of a task without performing it;
+        the checks end with the first one that fails
+
+        Args:
+            task_name: Key of the task in configuration.
+            model_name: Optional override for the model key.
+            prompt: the prompt for the round trip, a minimal one if None
+            input_text: optional document to check against the size limit
+
+        Returns:
+            List[TaskCheck]: the checks configuration, endpoint, model,
+            round trip and limits
+        """
+        checks: List[TaskCheck] = []
+        try:
+            task, model_key, model = self.get_task_and_model(task_name, model_name)
+            message = (
+                f"task {task_name}, model {model.name}, input type {task.input_type}"
+            )
+            checks.append(TaskCheck("configuration", True, message))
+            llm = self.get_llm(task, model_key, model)
+            if not llm.available():
+                raise ValueError("no API key available")
+            model_names = [m.id for m in llm.client.models.list()]
+            message = f"{self.api.base_url} lists {len(model_names)} models"
+            checks.append(TaskCheck("endpoint", True, message))
+            if model.name not in model_names:
+                raise ValueError(f"{model.name} is not listed by the endpoint")
+            checks.append(TaskCheck("model", True, f"{model.name} is listed"))
+            if prompt is None:
+                prompt = self.TEST_PROMPT
+            reply = llm.ask_prompt(
+                prompt_text=prompt, model=model.name, log_prompt=task.log_prompts
+            )
+            message = f"{prompt} → {reply.response} ({reply.duration:.1f} s, {reply.tokens} tokens)"
+            checks.append(TaskCheck("round trip", True, message))
+            message = f"{llm.token_size_limit} tokens, {llm.char_size_limit} characters"
+            if input_text is not None:
+                size = len(task.prompt) + len(input_text)
+                if size > llm.char_size_limit:
+                    raise ValueError(
+                        f"{message}: the input with {size} characters does not fit"
+                    )
+                message = f"{message}: the input with {size} characters fits"
+            checks.append(TaskCheck("limits", True, message))
+        except Exception as ex:
+            names = ["configuration", "endpoint", "model", "round trip", "limits"]
+            checks.append(TaskCheck(names[len(checks)], False, str(ex)))
+        return checks
+
     def perform_task(
         self,
         task_name: str,
@@ -174,59 +319,10 @@ class AITasks:
 
         response: str = ""
 
-        # 1. Validate task existence
-        if task_name not in self.tasks:
-            available = ", ".join(self.tasks.keys())
-            raise ValueError(f"Unknown task '{task_name}'. Available: {available}")
+        task, model_key, model = self.get_task_and_model(task_name, model_name)
+        llm = self.get_llm(task, model_key, model)
 
-        task = self.tasks[task_name]
-
-        # 2. Determine target model
-        target_model_name = model_name if model_name is not None else task.model
-        if target_model_name is None:
-            raise ValueError(f"No model specified for task '{task_name}'")
-
-        # 3. Validate model existence
-        if target_model_name not in self.models:
-            available = ", ".join(self.models.keys())
-            raise ValueError(
-                f"Unknown model '{target_model_name}'. Available: {available}"
-            )
-
-        model = self.models[target_model_name]
-
-        # 4. Verify model supports the required input type
-        if task.input_type not in model.input_types:
-            supported = ", ".join(model.input_types)
-            raise ValueError(
-                f"Model '{target_model_name}' does not support input type '{task.input_type}'. "
-                f"Supported types: {supported}"
-            )
-
-        # 5. Retrieve or Initialize LLM instance
-        llm_cache_key = f"{target_model_name}-{task.input_type}"
-
-        if llm_cache_key not in self._llms:
-            if task.input_type == "vision":
-                self._llms[llm_cache_key] = VisionLLM(
-                    model=model.name,
-                    base_url=self.api.base_url,
-                    key_required=self.api.key_required,
-                    token_size_limit=model.context_length,
-                    options=model.options,
-                )
-            else:
-                self._llms[llm_cache_key] = LLM(
-                    model=model.name,
-                    base_url=self.api.base_url,
-                    key_required=self.api.key_required,
-                    token_size_limit=model.context_length,
-                    options=model.options,
-                )
-
-        llm = self._llms[llm_cache_key]
-
-        # 6. Execute request
+        # Execute request
         prompt_text = prompt_override if prompt_override is not None else task.prompt
         if log_prompts is None:
             log_prompts = task.log_prompts

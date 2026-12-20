@@ -70,6 +70,11 @@ class AITaskCmd(BaseCmd):
             action="store_true",
             help="do not add the prompt to the prompt log",
         )
+        parser.add_argument(
+            "--test",
+            action="store_true",
+            help="check the configuration of the given task or of all tasks: configuration, endpoint, model, round trip with the prompt and limits",
+        )
 
     def get_ai_tasks(self, config: Optional[str] = None) -> AITasks:
         """
@@ -148,6 +153,35 @@ class AITaskCmd(BaseCmd):
         prompt_text = "\n\n".join(parts)
         return prompt_text
 
+    def test_tasks(self, ai_tasks: AITasks, args: Namespace) -> bool:
+        """
+        check the given task or all tasks and print one line per check
+
+        Args:
+            ai_tasks(AITasks): the configuration
+            args(Namespace): the command line arguments
+
+        Returns:
+            bool: True if all checks passed
+        """
+        input_text = None
+        if args.input:
+            input_text = Path(args.input).read_text(encoding="utf-8")
+        task_names = [args.task] if args.task else list(ai_tasks.tasks.keys())
+        all_ok = True
+        for task_name in task_names:
+            print(f"{task_name}:")
+            checks = ai_tasks.check_task(
+                task_name=task_name,
+                model_name=args.model,
+                prompt=args.prompt,
+                input_text=input_text,
+            )
+            for check in checks:
+                print(f"  {check}")
+                all_ok = all_ok and check.ok
+        return all_ok
+
     def handle_args(self, args: Namespace) -> bool:
         """
         handle the command line arguments
@@ -164,6 +198,10 @@ class AITaskCmd(BaseCmd):
         ai_tasks = self.get_ai_tasks(args.config)
         if args.list:
             print(self.list_config(ai_tasks))
+            handled = True
+        elif args.test:
+            if not self.test_tasks(ai_tasks, args):
+                self.exit_code = 1
             handled = True
         elif args.task:
             if args.task not in ai_tasks.tasks:

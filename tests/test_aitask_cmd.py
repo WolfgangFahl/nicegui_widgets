@@ -68,7 +68,17 @@ class FakeOpenAI:
         self.requests: List[dict] = []
         completions = SimpleNamespace(create=self.create)
         self.chat = SimpleNamespace(completions=completions)
+        self.models = SimpleNamespace(list=self.list_models)
         FakeOpenAI.instances.append(self)
+
+    def list_models(self) -> List[SimpleNamespace]:
+        """
+        list the models of the endpoint
+        """
+        if "unreachable" in self.base_url:
+            raise ConnectionError("Connection error.")
+        models = [SimpleNamespace(id="test/echo")]
+        return models
 
     def create(self, **kwargs) -> SimpleNamespace:
         """
@@ -356,3 +366,49 @@ class TestAITaskCmd(Basetest):
             self.assertEqual(0, exit_code)
             prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
             self.assertEqual(1, len(prompt_logs))
+
+    def test_test_mode(self):
+        """
+        test the test mode of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/111
+        """
+        base_url = "base_url: http://localhost:1/v1"
+        keyless_yaml = AI_TASKS_YAML.replace(
+            base_url, f"{base_url}\n    key_required: false"
+        )
+        self.config.write_text(keyless_yaml, encoding="utf-8")
+        argv = ["--config", str(self.config), "--test"]
+        home = self.temp_dir / "home"
+        home.mkdir()
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch("ngwidgets.llm.OpenAI", FakeOpenAI),
+        ):
+            # all tasks with the given prompt
+            exit_code, output = self.run_cmd(argv + ["--prompt", "2*3"])
+            self.assertEqual(0, exit_code)
+            self.assertIn("summarize:", output)
+            self.assertIn("✅ round trip: 2*3 → 6", output)
+            # every check of a task, the document fits
+            task_argv = argv + ["--task", "summarize", "--input", str(self.doc)]
+            exit_code, output = self.run_cmd(task_argv)
+            self.assertEqual(0, exit_code)
+            for name in ["configuration", "endpoint", "model", "round trip", "limits"]:
+                self.assertIn(f"✅ {name}: ", output)
+            self.assertIn("fits", output)
+            # unknown model
+            exit_code, output = self.run_cmd(argv + ["--model", "unknown"])
+            self.assertEqual(1, exit_code)
+            self.assertIn("❌ configuration: Unknown model 'unknown'", output)
+            # model that the endpoint does not list
+            unlisted_yaml = keyless_yaml.replace("test/echo", "test/unlisted")
+            self.config.write_text(unlisted_yaml, encoding="utf-8")
+            exit_code, output = self.run_cmd(argv)
+            self.assertEqual(1, exit_code)
+            self.assertIn("❌ model: test/unlisted is not listed", output)
+            # unreachable endpoint
+            unreachable_yaml = keyless_yaml.replace("localhost:1", "unreachable:1")
+            self.config.write_text(unreachable_yaml, encoding="utf-8")
+            exit_code, output = self.run_cmd(argv)
+            self.assertEqual(1, exit_code)
+            self.assertIn("❌ endpoint: Connection error.", output)

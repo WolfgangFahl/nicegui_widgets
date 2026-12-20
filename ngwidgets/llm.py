@@ -232,6 +232,37 @@ class LLM(BaseLLM):
         Returns:
             str: the response of the model
         """
+        prompt = self.ask_prompt(
+            prompt_text=prompt_text,
+            model=model,
+            temperature=temperature,
+            system=system,
+            log_prompt=log_prompt,
+        )
+        result = prompt.response
+        return result
+
+    def ask_prompt(
+        self,
+        prompt_text: str,
+        model: str = None,
+        temperature: float = DEFAULT_TEMPERATURE,
+        system: str = None,
+        log_prompt: bool = True,
+    ) -> Prompt:
+        """
+        ask a prompt and get the prompt record
+
+        Args:
+            prompt_text(str): the prompt
+            model(str): the model to use, the model of this LLM if None
+            temperature(float): the sampling temperature
+            system(str): optional system message
+            log_prompt(bool): if False the prompt is not added to the prompt log
+
+        Returns:
+            Prompt: the prompt with response, duration and token count
+        """
         if len(prompt_text) > self.char_size_limit:
             raise ValueError(
                 f"Prompt exceeds size limit of {self.char_size_limit} characters."
@@ -259,7 +290,7 @@ class LLM(BaseLLM):
         )
         if log_prompt:
             self.prompts.add_to_filepath(new_prompt, self.prompts_filepath)
-        return result
+        return new_prompt
 
 
 class VisionLLM(LLM):
