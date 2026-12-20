@@ -66,9 +66,14 @@ class AITaskCmd(BaseCmd):
         )
         parser.add_argument("--image", help="image file or url for vision tasks")
         parser.add_argument(
+            "--log",
+            action="store_true",
+            help="add the prompt to the prompt log, default: log_prompts of the task which is false if not set",
+        )
+        parser.add_argument(
             "--nolog",
             action="store_true",
-            help="do not add the prompt to the prompt log",
+            help="do not add the prompt to the prompt log even if log_prompts of the task is true",
         )
         parser.add_argument(
             "--test",
@@ -258,6 +263,8 @@ class AITaskCmd(BaseCmd):
             if args.image:
                 params["image_path"] = args.image
             log_prompts = None
+            if args.log:
+                log_prompts = True
             if args.nolog:
                 log_prompts = False
             response = ai_tasks.perform_task(

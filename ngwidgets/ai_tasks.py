@@ -93,7 +93,7 @@ class TaskConfig:
     input_type: str = "text"  # The required input modality (e.g., 'text', 'vision')
     system: Optional[str] = None  # system message sent before the prompt
     temperature: Optional[float] = None  # sampling temperature of the task
-    log_prompts: bool = True  # False to keep the prompts out of the prompt log
+    log_prompts: bool = False  # True to add the prompts to the prompt log
 
 
 @dataclass

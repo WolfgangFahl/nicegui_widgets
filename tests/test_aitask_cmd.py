@@ -248,6 +248,7 @@ class TestAITaskCmd(Basetest):
         key_names = ["OPENAI_API_KEY", "OPENROUTER_API_KEY"]
         env = {k: v for k, v in os.environ.items() if k not in key_names}
         argv = ["--config", str(self.config), "--task", "summarize", "--prompt", "2*3"]
+        argv.append("--log")
         FakeOpenAI.instances = []
         with (
             patch.dict(os.environ, env, clear=True),
@@ -360,7 +361,7 @@ class TestAITaskCmd(Basetest):
 
     def test_prompt_logging_off(self):
         """
-        test switching off the prompt logging of
+        test that prompts are logged only on request of
         https://github.com/WolfgangFahl/nicegui_widgets/issues/108
         """
         base_url = "base_url: http://localhost:1/v1"
@@ -368,9 +369,7 @@ class TestAITaskCmd(Basetest):
             base_url, f"{base_url}\n    key_required: false"
         )
         model = "        model: echo"
-        no_log_yaml = keyless_yaml.replace(
-            model, f"{model}\n        log_prompts: false"
-        )
+        log_yaml = keyless_yaml.replace(model, f"{model}\n        log_prompts: true")
         argv = ["--config", str(self.config), "--task", "summarize", "--prompt", "2*3"]
         home = self.temp_dir / "home"
         home.mkdir()
@@ -378,20 +377,26 @@ class TestAITaskCmd(Basetest):
             patch.object(Path, "home", return_value=home),
             patch("ngwidgets.llm.OpenAI", FakeOpenAI),
         ):
-            # switched off by option
+            # not logged by default
             self.config.write_text(keyless_yaml, encoding="utf-8")
-            exit_code, output = self.run_cmd(argv + ["--nolog"])
+            exit_code, output = self.run_cmd(argv)
             self.assertEqual(0, exit_code)
             self.assertEqual("6\n", output)
-            # switched off in the task configuration
-            self.config.write_text(no_log_yaml, encoding="utf-8")
-            exit_code, _output = self.run_cmd(argv)
+            # switched on in the task configuration and off by option
+            self.config.write_text(log_yaml, encoding="utf-8")
+            exit_code, _output = self.run_cmd(argv + ["--nolog"])
             self.assertEqual(0, exit_code)
             prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
             self.assertEqual(0, len(prompt_logs))
-            # logged by default
-            self.config.write_text(keyless_yaml, encoding="utf-8")
+            # switched on in the task configuration
             exit_code, _output = self.run_cmd(argv)
+            self.assertEqual(0, exit_code)
+            prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
+            self.assertEqual(1, len(prompt_logs))
+            prompt_logs[0].unlink()
+            # switched on by option
+            self.config.write_text(keyless_yaml, encoding="utf-8")
+            exit_code, _output = self.run_cmd(argv + ["--log"])
             self.assertEqual(0, exit_code)
             prompt_logs = list((home / ".ai_tasks").glob("prompts_*.yaml"))
             self.assertEqual(1, len(prompt_logs))
