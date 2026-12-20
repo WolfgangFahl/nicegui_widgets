@@ -10,6 +10,8 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Callable, Optional
 
 from openai import OpenAI
 
@@ -218,6 +220,7 @@ class LLM(BaseLLM):
         temperature: float = DEFAULT_TEMPERATURE,
         system: str = None,
         log_prompt: bool = True,
+        on_chunk: Optional[Callable[[str, bool], None]] = None,
     ) -> str:
         """
         ask a prompt
@@ -228,6 +231,7 @@ class LLM(BaseLLM):
             temperature(float): the sampling temperature
             system(str): optional system message
             log_prompt(bool): if False the prompt is not added to the prompt log
+            on_chunk(Callable): optional callback for partial output, see ask_prompt
 
         Returns:
             str: the response of the model
@@ -238,9 +242,47 @@ class LLM(BaseLLM):
             temperature=temperature,
             system=system,
             log_prompt=log_prompt,
+            on_chunk=on_chunk,
         )
         result = prompt.response
         return result
+
+    def _stream(self, request: dict, on_chunk: Callable[[str, bool], None]) -> tuple:
+        """
+        perform the given request with streaming
+
+        Args:
+            request(dict): the chat completion request
+            on_chunk(Callable): called with each text and whether it is reasoning
+
+        Returns:
+            tuple: the complete answer and a record with model and usage
+        """
+        parts = []
+        total_tokens = 0
+        model = request["model"]
+        stream = self.client.chat.completions.create(
+            stream=True, stream_options={"include_usage": True}, **request
+        )
+        for chunk in stream:
+            model = chunk.model or model
+            if chunk.usage:
+                total_tokens = chunk.usage.total_tokens
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            reasoning = getattr(delta, "reasoning", None) or getattr(
+                delta, "reasoning_content", None
+            )
+            if reasoning:
+                on_chunk(reasoning, True)
+            if delta.content:
+                parts.append(delta.content)
+                on_chunk(delta.content, False)
+        record = SimpleNamespace(
+            model=model, usage=SimpleNamespace(total_tokens=total_tokens)
+        )
+        return "".join(parts), record
 
     def ask_prompt(
         self,
@@ -249,6 +291,7 @@ class LLM(BaseLLM):
         temperature: float = DEFAULT_TEMPERATURE,
         system: str = None,
         log_prompt: bool = True,
+        on_chunk: Optional[Callable[[str, bool], None]] = None,
     ) -> Prompt:
         """
         ask a prompt and get the prompt record
@@ -259,6 +302,9 @@ class LLM(BaseLLM):
             temperature(float): the sampling temperature
             system(str): optional system message
             log_prompt(bool): if False the prompt is not added to the prompt log
+            on_chunk(Callable): optional callback for partial output, if given the
+                response is streamed and on_chunk is called with each text and
+                True if the text is reasoning of the model, False if it is the answer
 
         Returns:
             Prompt: the prompt with response, duration and token count
@@ -272,14 +318,18 @@ class LLM(BaseLLM):
 
         start_time = datetime.now()
 
-        chat_completion = self.client.chat.completions.create(
+        request = dict(
             model=model,
             messages=self.get_messages(prompt_text, system),
             temperature=temperature,
             extra_headers=self._get_extra_headers(),
             extra_body=self.options,
         )
-        result = chat_completion.choices[0].message.content
+        if on_chunk is None:
+            chat_completion = self.client.chat.completions.create(**request)
+            result = chat_completion.choices[0].message.content
+        else:
+            result, chat_completion = self._stream(request, on_chunk)
         new_prompt = Prompt.from_chat(
             prompt_text,
             result,

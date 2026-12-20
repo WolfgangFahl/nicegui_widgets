@@ -6,7 +6,7 @@ Created on 2025-12-08
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from basemkit.yamlable import lod_storable
 
@@ -302,6 +302,7 @@ class AITasks:
         prompt_override: Optional[str] = None,
         params: Dict[str, Any] = None,
         log_prompts: Optional[bool] = None,
+        on_chunk: Optional[Callable[[str, bool], None]] = None,
     ) -> str:
         """
         Execute a configured AI task.
@@ -312,6 +313,7 @@ class AITasks:
             prompt_override: Optional override for the prompt text.
             params: Additional parameters (e.g., image_path).
             log_prompts: Optional override for the prompt logging of the task.
+            on_chunk: Optional callback for partial output of text tasks, see LLM.ask_prompt.
 
         Returns:
             str: The response text from the LLM.
@@ -345,12 +347,14 @@ class AITasks:
             temperature = task.temperature
             if temperature is None:
                 temperature = LLM.DEFAULT_TEMPERATURE
+            stream_args = {"on_chunk": on_chunk} if on_chunk else {}
             response = llm.ask(
                 prompt_text=prompt_text,
                 model=model.name,
                 temperature=temperature,
                 system=task.system,
                 log_prompt=log_prompts,
+                **stream_args,
             )
 
         return response

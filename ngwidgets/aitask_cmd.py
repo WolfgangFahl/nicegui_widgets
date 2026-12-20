@@ -234,6 +234,23 @@ class AITaskCmd(BaseCmd):
             handled = self.perform_task(ai_tasks, args)
         return handled
 
+    def show_chunk(self, text: str, is_reasoning: bool):
+        """
+        show partial output immediately, reasoning goes to stderr in grey
+
+        Args:
+            text(str): the partial output
+            is_reasoning(bool): True if the text is reasoning of the model
+        """
+        if is_reasoning:
+            print(f"\033[90m{text}\033[0m", end="", flush=True, file=sys.stderr)
+        else:
+            if self.in_reasoning:
+                print("\n", flush=True, file=sys.stderr)
+            print(text, end="", flush=True)
+            self.streamed = True
+        self.in_reasoning = is_reasoning
+
     def perform_task(self, ai_tasks: AITasks, args: Namespace) -> bool:
         """
         perform the task given on the command line or the only
@@ -267,14 +284,20 @@ class AITaskCmd(BaseCmd):
                 log_prompts = True
             if args.nolog:
                 log_prompts = False
+            # partial output in a terminal only, the complete response otherwise
+            self.streamed = False
+            self.in_reasoning = False
+            on_chunk = self.show_chunk if sys.stdout.isatty() else None
             response = ai_tasks.perform_task(
                 task_name=task_name,
                 model_name=args.model,
                 prompt_override=prompt_text,
                 params=params,
                 log_prompts=log_prompts,
+                on_chunk=on_chunk,
             )
-            print(response)
+            # the answer is already shown if it was streamed
+            print("" if self.streamed else response)
             performed = True
         return performed
 

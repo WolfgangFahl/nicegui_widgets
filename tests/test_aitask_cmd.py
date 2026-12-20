@@ -80,11 +80,27 @@ class FakeOpenAI:
         models = [SimpleNamespace(id="test/echo")]
         return models
 
+    def stream(self, model: str):
+        """
+        answer in chunks: reasoning, two parts of the answer and the usage
+        """
+        for delta in [
+            SimpleNamespace(content="", reasoning="hm"),
+            SimpleNamespace(content="4"),
+            SimpleNamespace(content="2"),
+        ]:
+            choices = [SimpleNamespace(delta=delta)]
+            yield SimpleNamespace(choices=choices, usage=None, model=model)
+        usage = SimpleNamespace(total_tokens=9)
+        yield SimpleNamespace(choices=[], usage=usage, model=model)
+
     def create(self, **kwargs) -> SimpleNamespace:
         """
         record the request and answer it
         """
         self.requests.append(kwargs)
+        if kwargs.get("stream"):
+            return self.stream(kwargs.get("model"))
         message = SimpleNamespace(content="6")
         chat_completion = SimpleNamespace(
             choices=[SimpleNamespace(message=message)],
@@ -160,6 +176,22 @@ class TestAITaskCmd(Basetest):
         expected = "Summarize the document.\n\nThe quick brown fox.\n\nWhich animal?"
         self.assertEqual([expected], echo_llm.prompts)
         self.assertEqual(f"echo: {expected}\n", output)
+
+    def test_streaming(self):
+        """
+        test that partial output is delivered while the model answers
+        """
+        chunks = []
+        with patch("ngwidgets.llm.OpenAI", FakeOpenAI):
+            llm = LLM(
+                api_key="none", base_url="http://localhost:1/v1", model="test/echo"
+            )
+            prompt = llm.ask_prompt(
+                "6*7?", log_prompt=False, on_chunk=lambda *chunk: chunks.append(chunk)
+            )
+        self.assertEqual([("hm", True), ("4", False), ("2", False)], chunks)
+        self.assertEqual("42", prompt.response)
+        self.assertEqual(9, prompt.tokens)
 
     def test_unknown_task(self):
         """
