@@ -1,0 +1,201 @@
+"""
+Created on 2026-12-20
+
+@author: wf
+"""
+
+import sys
+from argparse import ArgumentParser, Namespace
+from pathlib import Path
+from typing import List, Optional
+
+from basemkit.base_cmd import BaseCmd
+
+from ngwidgets.ai_tasks import AITasks
+from ngwidgets.version import Version
+
+
+class AITaskCmd(BaseCmd):
+    """
+    command line interface for AI tasks
+    """
+
+    def __init__(self, version=None, description: Optional[str] = None):
+        """
+        constructor
+
+        Args:
+            version: the version metadata, defaults to the ngwidgets Version
+            description(str): optional command line description
+        """
+        if version is None:
+            version = Version()
+        if description is None:
+            description = "perform a configured AI task"
+        super().__init__(version=version, description=description)
+        self.ai_tasks: Optional[AITasks] = None
+
+    def add_arguments(self, parser: ArgumentParser):
+        """
+        add the aitask arguments to the standard arguments
+
+        Args:
+            parser(ArgumentParser): the parser to add arguments to
+        """
+        super().add_arguments(parser)
+        parser.add_argument(
+            "-c",
+            "--config",
+            help="ai_tasks YAML file with api, models and tasks [default: the ngwidgets example]",
+        )
+        parser.add_argument(
+            "-l",
+            "--list",
+            action="store_true",
+            help="list the configured tasks and models",
+        )
+        parser.add_argument("-t", "--task", help="name of the task to perform")
+        parser.add_argument("-m", "--model", help="override the model of the task")
+        parser.add_argument(
+            "-i", "--input", help="text file to be used as input for the task"
+        )
+        parser.add_argument(
+            "-p",
+            "--prompt",
+            help="prompt or question, asked interactively if omitted",
+        )
+        parser.add_argument("--image", help="image file or url for vision tasks")
+
+    def get_ai_tasks(self, config: Optional[str] = None) -> AITasks:
+        """
+        get the AI tasks configuration
+
+        Args:
+            config(str): path of the YAML file, the ngwidgets example if None
+
+        Returns:
+            AITasks: the configuration
+        """
+        if self.ai_tasks is None:
+            if config:
+                self.ai_tasks = AITasks.load_from_yaml_file(config)
+            else:
+                self.ai_tasks = AITasks.get_instance()
+        return self.ai_tasks
+
+    def list_config(self, ai_tasks: AITasks) -> str:
+        """
+        list the configured tasks and models
+
+        Args:
+            ai_tasks(AITasks): the configuration
+
+        Returns:
+            str: one line per task and model
+        """
+        lines: List[str] = ["tasks:"]
+        for name, task in ai_tasks.tasks.items():
+            description = (task.description or "").strip()
+            model = task.model or "-"
+            lines.append(f"  {name} ({task.input_type}, model {model}): {description}")
+        lines.append("models:")
+        for name, model in ai_tasks.models.items():
+            input_types = ",".join(model.input_types)
+            lines.append(f"  {name}: {model.name} ({input_types})")
+        text = "\n".join(lines)
+        return text
+
+    def ask_prompt(self) -> Optional[str]:
+        """
+        ask for the prompt interactively
+
+        Returns:
+            str: the prompt or None if there is no terminal or no answer
+        """
+        prompt = None
+        if sys.stdin.isatty():
+            answer = input("prompt: ").strip()
+            if answer:
+                prompt = answer
+        return prompt
+
+    def get_prompt_text(self, task_prompt: str, args: Namespace) -> str:
+        """
+        compose the prompt text from the task prompt, the input file
+        and the prompt of the user
+
+        Args:
+            task_prompt(str): the prompt of the task
+            args(Namespace): the command line arguments
+
+        Returns:
+            str: the parts separated by an empty line
+        """
+        parts: List[str] = [task_prompt.strip()]
+        if args.input:
+            input_text = Path(args.input).read_text(encoding="utf-8")
+            parts.append(input_text.strip())
+        prompt = args.prompt
+        if prompt is None:
+            prompt = self.ask_prompt()
+        if prompt:
+            parts.append(prompt.strip())
+        prompt_text = "\n\n".join(parts)
+        return prompt_text
+
+    def handle_args(self, args: Namespace) -> bool:
+        """
+        handle the command line arguments
+
+        Args:
+            args(Namespace): the command line arguments
+
+        Returns:
+            bool: True if the arguments have been handled
+        """
+        handled = super().handle_args(args)
+        if handled:
+            return True
+        ai_tasks = self.get_ai_tasks(args.config)
+        if args.list:
+            print(self.list_config(ai_tasks))
+            handled = True
+        elif args.task:
+            if args.task not in ai_tasks.tasks:
+                available = ", ".join(ai_tasks.tasks.keys())
+                raise ValueError(f"Unknown task '{args.task}'. Available: {available}")
+            task = ai_tasks.tasks[args.task]
+            prompt_text = self.get_prompt_text(task.prompt, args)
+            params = {}
+            if args.image:
+                params["image_path"] = args.image
+            response = ai_tasks.perform_task(
+                task_name=args.task,
+                model_name=args.model,
+                prompt_override=prompt_text,
+                params=params,
+            )
+            print(response)
+            handled = True
+        else:
+            self.parser.print_usage()
+            self.exit_code = 1
+        return handled
+
+
+def main(argv=None) -> int:
+    """
+    entry point of the aitask command line interface
+
+    Args:
+        argv(list): optional command line arguments
+
+    Returns:
+        int: the exit code
+    """
+    exit_code = AITaskCmd.main(Version(), argv)
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

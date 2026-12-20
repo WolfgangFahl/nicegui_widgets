@@ -120,4 +120,5 @@ only-include = ["ngwidgets","ngwidgets_examples"]
 ngdemo = "ngwidgets.ngwidgets_cmd:main"
 niceuser = "ngwidgets.users:main"
 aichat = "ngwidgets.ai_chat:run_chat"
+aitask = "ngwidgets.aitask_cmd:main"
 mbusviewer ="ngwidgets.mbus_viewer_cmd:main"

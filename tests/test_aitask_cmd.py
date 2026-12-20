@@ -1,0 +1,130 @@
+"""
+Created on 2026-12-20
+
+@author: wf
+"""
+
+import contextlib
+import io
+import tempfile
+from pathlib import Path
+from typing import List
+
+from ngwidgets.aitask_cmd import AITaskCmd
+from ngwidgets.basetest import Basetest
+
+AI_TASKS_YAML = """api:
+    base_url: http://localhost:1/v1
+models:
+    echo:
+        name: test/echo
+        provider: test
+        input_types:
+            - text
+tasks:
+    summarize:
+        description: summarize a document
+        prompt: Summarize the document.
+        model: echo
+        input_type: text
+"""
+
+
+class EchoLLM:
+    """
+    LLM replacement that needs no provider and returns what it was asked
+    """
+
+    def __init__(self):
+        self.prompts: List[str] = []
+
+    def ask(self, prompt_text: str, model: str = None, temperature: float = 0.7) -> str:
+        self.prompts.append(prompt_text)
+        return f"echo: {prompt_text}"
+
+
+class TestAITaskCmd(Basetest):
+    """
+    test the aitask command line interface
+    """
+
+    def setUp(self, debug=False, profile=True):
+        Basetest.setUp(self, debug=debug, profile=profile)
+        self.temp_dir = Path(tempfile.mkdtemp())
+        self.config = self.temp_dir / "ai_tasks.yaml"
+        self.config.write_text(AI_TASKS_YAML, encoding="utf-8")
+        self.doc = self.temp_dir / "doc.txt"
+        self.doc.write_text("The quick brown fox.\n", encoding="utf-8")
+
+    def run_cmd(self, argv: List[str], echo_llm: EchoLLM = None):
+        """
+        run the command line interface with the given arguments
+
+        Args:
+            argv(list): the command line arguments
+            echo_llm(EchoLLM): optional replacement for the LLM of the echo model
+
+        Returns:
+            tuple: exit code and captured standard output
+        """
+        cmd = AITaskCmd()
+        if echo_llm:
+            ai_tasks = cmd.get_ai_tasks(str(self.config))
+            ai_tasks._llms["echo-text"] = echo_llm
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            exit_code = cmd.run(argv)
+        output = stdout.getvalue()
+        if self.debug:
+            print(output)
+        return exit_code, output
+
+    def test_list(self):
+        """
+        test listing the tasks and models
+        """
+        exit_code, output = self.run_cmd(["--config", str(self.config), "--list"])
+        self.assertEqual(0, exit_code)
+        self.assertIn("summarize (text, model echo): summarize a document", output)
+        self.assertIn("echo: test/echo (text)", output)
+
+    def test_task(self):
+        """
+        test the acceptance criterion of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/104
+        """
+        echo_llm = EchoLLM()
+        argv = [
+            "--config",
+            str(self.config),
+            "--task",
+            "summarize",
+            "--input",
+            str(self.doc),
+            "--prompt",
+            "Which animal?",
+        ]
+        exit_code, output = self.run_cmd(argv, echo_llm)
+        self.assertEqual(0, exit_code)
+        expected = "Summarize the document.\n\nThe quick brown fox.\n\nWhich animal?"
+        self.assertEqual([expected], echo_llm.prompts)
+        self.assertEqual(f"echo: {expected}\n", output)
+
+    def test_unknown_task(self):
+        """
+        test that an unknown task ends with exit code 2
+        """
+        argv = ["--config", str(self.config), "--task", "unknown", "--prompt", "x"]
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            exit_code, _output = self.run_cmd(argv)
+        self.assertEqual(2, exit_code)
+        self.assertIn("Unknown task 'unknown'", stderr.getvalue())
+
+    def test_no_task(self):
+        """
+        test that the usage is shown if there is nothing to do
+        """
+        exit_code, output = self.run_cmd(["--config", str(self.config)])
+        self.assertEqual(1, exit_code)
+        self.assertIn("usage:", output)

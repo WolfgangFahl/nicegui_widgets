@@ -198,6 +198,6 @@ class AITasks:
                 image_path=params["image_path"], prompt_text=prompt_text
             )
         else:
-            response = llm.ask(prompt=prompt_text, model=model.name)
+            response = llm.ask(prompt_text=prompt_text, model=model.name)
 
         return response
