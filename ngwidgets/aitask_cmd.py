@@ -46,7 +46,7 @@ class AITaskCmd(BaseCmd):
         parser.add_argument(
             "-c",
             "--config",
-            help="ai_tasks YAML file with api, models and tasks [default: the ngwidgets example]",
+            help="ai_tasks YAML file with api, models and tasks [default: ~/.ai_tasks/ai_tasks.yaml if it exists, the ngwidgets example otherwise]",
         )
         parser.add_argument(
             "-l",
@@ -71,7 +71,7 @@ class AITaskCmd(BaseCmd):
         get the AI tasks configuration
 
         Args:
-            config(str): path of the YAML file, the ngwidgets example if None
+            config(str): path of the YAML file, the default configuration if None
 
         Returns:
             AITasks: the configuration

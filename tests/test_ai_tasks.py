@@ -139,7 +139,9 @@ class TestAITasks(Basetest):
 
     def setUp(self, debug=True, profile=True):
         Basetest.setUp(self, debug=debug, profile=profile)
-        self.ai_tasks = AITasks.get_instance()
+        # the packaged example, independent of a ~/.ai_tasks/ai_tasks.yaml
+        example_path = AITasks.get_example_yaml_path()
+        self.ai_tasks = AITasks.load_from_yaml_file(str(example_path))
 
     def test_load_ai_tasks(self):
         """

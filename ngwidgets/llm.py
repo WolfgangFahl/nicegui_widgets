@@ -82,6 +82,17 @@ class LLM(BaseLLM):
         else:
             self.prompts = Prompts()
 
+    @classmethod
+    def get_config_dir(cls) -> Path:
+        """
+        get the directory for the AI tasks configuration and the prompt logs
+
+        Returns:
+            Path: ~/.ai_tasks
+        """
+        config_dir = Path.home() / ".ai_tasks"
+        return config_dir
+
     def _is_openrouter(self) -> bool:
         """Check if current configuration is pointing to OpenRouter"""
         return self.base_url and "openrouter" in self.base_url
@@ -144,10 +155,10 @@ class LLM(BaseLLM):
 
         date_str = datetime.now().strftime("%Y-%m-%d")
         default_filename = f"prompts_{date_str}.yaml"
-        openai_dir = Path.home() / ".openai"
-        if not openai_dir.exists():
-            openai_dir.mkdir(parents=True, exist_ok=True)
-        return openai_dir / default_filename
+        config_dir = LLM.get_config_dir()
+        if not config_dir.exists():
+            config_dir.mkdir(parents=True, exist_ok=True)
+        return config_dir / default_filename
 
     def _get_extra_headers(self) -> dict:
         """Get extra headers for OpenRouter if applicable"""

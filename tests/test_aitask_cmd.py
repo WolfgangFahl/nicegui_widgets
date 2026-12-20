@@ -9,9 +9,12 @@ import io
 import tempfile
 from pathlib import Path
 from typing import List
+from unittest.mock import patch
 
+from ngwidgets.ai_tasks import AITasks
 from ngwidgets.aitask_cmd import AITaskCmd
 from ngwidgets.basetest import Basetest
+from ngwidgets.llm import LLM
 
 AI_TASKS_YAML = """api:
     base_url: http://localhost:1/v1
@@ -128,3 +131,26 @@ class TestAITaskCmd(Basetest):
         exit_code, output = self.run_cmd(["--config", str(self.config)])
         self.assertEqual(1, exit_code)
         self.assertIn("usage:", output)
+
+    def test_config_dir(self):
+        """
+        test the ~/.ai_tasks directory of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/105
+        """
+        self.assertEqual(Path.home() / ".ai_tasks", LLM.get_config_dir())
+        config_dir = self.temp_dir / ".ai_tasks"
+        with patch.object(LLM, "get_config_dir", return_value=config_dir):
+            # without a configuration in ~/.ai_tasks the example is the default
+            example_path = AITasks.get_default_yaml_path()
+            self.assertEqual(AITasks.get_example_yaml_path(), example_path)
+            # the prompt log is in ~/.ai_tasks which is created on demand
+            llm = LLM(api_key="no-key-needed", base_url="http://localhost:1/v1")
+            self.assertEqual(config_dir, llm.prompts_filepath.parent)
+            self.assertTrue(llm.prompts_filepath.name.startswith("prompts_"))
+            self.assertTrue(config_dir.is_dir())
+            # a configuration in ~/.ai_tasks is the default
+            yaml_path = config_dir / "ai_tasks.yaml"
+            yaml_path.write_text(AI_TASKS_YAML, encoding="utf-8")
+            self.assertEqual(yaml_path, AITasks.get_default_yaml_path())
+            ai_tasks = AITasks.load_from_yaml_file(str(yaml_path))
+            self.assertIn("summarize", ai_tasks.tasks)

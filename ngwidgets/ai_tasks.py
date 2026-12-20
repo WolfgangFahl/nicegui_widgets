@@ -104,12 +104,37 @@ class AITasks:
     )  # Runtime cache of instantiated LLM clients
 
     @classmethod
+    def get_example_yaml_path(cls) -> Path:
+        """
+        get the path of the packaged example configuration
+
+        Returns:
+            Path: the ai_tasks.yaml of the ngwidgets examples
+        """
+        examples_path = Path(__file__).parent.parent / "ngwidgets_examples"
+        yaml_path = examples_path / "ai_tasks.yaml"
+        return yaml_path
+
+    @classmethod
+    def get_default_yaml_path(cls) -> Path:
+        """
+        get the path of the default configuration
+
+        Returns:
+            Path: ~/.ai_tasks/ai_tasks.yaml if it exists,
+            the ngwidgets example otherwise
+        """
+        yaml_path = LLM.get_config_dir() / "ai_tasks.yaml"
+        if not yaml_path.is_file():
+            yaml_path = cls.get_example_yaml_path()
+        return yaml_path
+
+    @classmethod
     def get_instance(cls, yaml_file_path: Optional[str] = None) -> "AITasks":
         """Retrieve or create singleton instance"""
         if cls._instance is None:
             if yaml_file_path is None:
-                examples_path = Path(__file__).parent.parent / "ngwidgets_examples"
-                yaml_file_path = str(examples_path / "ai_tasks.yaml")
+                yaml_file_path = str(cls.get_default_yaml_path())
 
             # basemkit lod_storable load method
             cls._instance = cls.load_from_yaml_file(yaml_file_path)
