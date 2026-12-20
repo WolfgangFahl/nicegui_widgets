@@ -217,6 +217,7 @@ class LLM(BaseLLM):
         model: str = None,
         temperature: float = DEFAULT_TEMPERATURE,
         system: str = None,
+        log_prompt: bool = True,
     ) -> str:
         """
         ask a prompt
@@ -226,6 +227,7 @@ class LLM(BaseLLM):
             model(str): the model to use, the model of this LLM if None
             temperature(float): the sampling temperature
             system(str): optional system message
+            log_prompt(bool): if False the prompt is not added to the prompt log
 
         Returns:
             str: the response of the model
@@ -255,7 +257,8 @@ class LLM(BaseLLM):
             model,
             temperature=temperature,
         )
-        self.prompts.add_to_filepath(new_prompt, self.prompts_filepath)
+        if log_prompt:
+            self.prompts.add_to_filepath(new_prompt, self.prompts_filepath)
         return result
 
 
@@ -291,6 +294,7 @@ class VisionLLM(LLM):
         auth: dict = None,
         temperature: float = None,
         system: str = None,
+        log_prompt: bool = True,
     ) -> str:
         """
         Analyze an image with a given prompt
@@ -302,6 +306,7 @@ class VisionLLM(LLM):
             temperature(float): the sampling temperature,
                 the default of the endpoint if None
             system(str): optional system message
+            log_prompt(bool): if False the prompt is not added to the prompt log
 
         Returns:
             str: the response of the model
@@ -345,6 +350,7 @@ class VisionLLM(LLM):
             self.model,
             image_path=image_path,
         )
-        self.prompts.add_to_filepath(new_prompt, self.prompts_filepath)
+        if log_prompt:
+            self.prompts.add_to_filepath(new_prompt, self.prompts_filepath)
 
         return result

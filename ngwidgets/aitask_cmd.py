@@ -65,6 +65,11 @@ class AITaskCmd(BaseCmd):
             help="prompt or question, asked interactively if omitted",
         )
         parser.add_argument("--image", help="image file or url for vision tasks")
+        parser.add_argument(
+            "--nolog",
+            action="store_true",
+            help="do not add the prompt to the prompt log",
+        )
 
     def get_ai_tasks(self, config: Optional[str] = None) -> AITasks:
         """
@@ -169,11 +174,15 @@ class AITaskCmd(BaseCmd):
             params = {}
             if args.image:
                 params["image_path"] = args.image
+            log_prompts = None
+            if args.nolog:
+                log_prompts = False
             response = ai_tasks.perform_task(
                 task_name=args.task,
                 model_name=args.model,
                 prompt_override=prompt_text,
                 params=params,
+                log_prompts=log_prompts,
             )
             print(response)
             handled = True

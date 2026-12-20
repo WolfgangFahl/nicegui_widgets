@@ -91,6 +91,7 @@ class TaskConfig:
     input_type: str = "text"  # The required input modality (e.g., 'text', 'vision')
     system: Optional[str] = None  # system message sent before the prompt
     temperature: Optional[float] = None  # sampling temperature of the task
+    log_prompts: bool = True  # False to keep the prompts out of the prompt log
 
 
 @lod_storable
@@ -153,6 +154,7 @@ class AITasks:
         model_name: Optional[str] = None,
         prompt_override: Optional[str] = None,
         params: Dict[str, Any] = None,
+        log_prompts: Optional[bool] = None,
     ) -> str:
         """
         Execute a configured AI task.
@@ -162,6 +164,7 @@ class AITasks:
             model_name: Optional override for the model key.
             prompt_override: Optional override for the prompt text.
             params: Additional parameters (e.g., image_path).
+            log_prompts: Optional override for the prompt logging of the task.
 
         Returns:
             str: The response text from the LLM.
@@ -225,6 +228,8 @@ class AITasks:
 
         # 6. Execute request
         prompt_text = prompt_override if prompt_override is not None else task.prompt
+        if log_prompts is None:
+            log_prompts = task.log_prompts
 
         if task.input_type == "vision":
             if "image_path" not in params:
@@ -236,6 +241,7 @@ class AITasks:
                 prompt_text=prompt_text,
                 temperature=task.temperature,
                 system=task.system,
+                log_prompt=log_prompts,
             )
         else:
             temperature = task.temperature
@@ -246,6 +252,7 @@ class AITasks:
                 model=model.name,
                 temperature=temperature,
                 system=task.system,
+                log_prompt=log_prompts,
             )
 
         return response
