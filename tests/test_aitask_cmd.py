@@ -254,3 +254,29 @@ class TestAITaskCmd(Basetest):
             exit_code, output = self.run_cmd(argv)
         self.assertEqual(0, exit_code)
         self.assertEqual("6\n", output)
+
+    def test_model_options(self):
+        """
+        test passing the options of a model to the endpoint of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/107
+        """
+        base_url = "base_url: http://localhost:1/v1"
+        yaml_text = AI_TASKS_YAML.replace(
+            base_url, f"{base_url}\n    key_required: false"
+        )
+        name = "name: test/echo"
+        options = "options:\n            reasoning_effort: none"
+        yaml_text = yaml_text.replace(name, f"{name}\n        {options}")
+        self.config.write_text(yaml_text, encoding="utf-8")
+        argv = ["--config", str(self.config), "--task", "summarize", "--prompt", "2*3"]
+        home = self.temp_dir / "home"
+        home.mkdir()
+        FakeOpenAI.instances = []
+        with (
+            patch.object(Path, "home", return_value=home),
+            patch("ngwidgets.llm.OpenAI", FakeOpenAI),
+        ):
+            exit_code, _output = self.run_cmd(argv)
+        self.assertEqual(0, exit_code)
+        request = FakeOpenAI.instances[0].requests[0]
+        self.assertEqual({"reasoning_effort": "none"}, request["extra_body"])

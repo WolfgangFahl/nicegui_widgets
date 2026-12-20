@@ -45,6 +45,7 @@ class LLM(BaseLLM):
         base_url: str = None,
         key_required: bool = True,
         token_size_limit: int = None,
+        options: dict = None,
     ):
         """
         constructor
@@ -59,6 +60,8 @@ class LLM(BaseLLM):
                 and no key is looked up
             token_size_limit(int): the size limit in tokens, if None the
                 limit of MODEL_SIZE_LIMITS for the model
+            options(dict): endpoint options that are sent with the body
+                of every request
         """
         self.client = None
         self.model = model
@@ -68,6 +71,7 @@ class LLM(BaseLLM):
         self.char_size_limit = self.token_size_limit * LLM.AVERAGE_TOKEN_CHAR_LEN
         self.base_url = base_url
         self.key_required = key_required
+        self.options = options
 
         # Resolve API Key
         if key_required:
@@ -207,6 +211,7 @@ class LLM(BaseLLM):
             messages=[{"role": "user", "content": prompt_text}],
             temperature=temperature,
             extra_headers=self._get_extra_headers(),
+            extra_body=self.options,
         )
         result = chat_completion.choices[0].message.content
         new_prompt = Prompt.from_chat(
@@ -234,6 +239,7 @@ class VisionLLM(LLM):
         base_url: str = None,
         key_required: bool = True,
         token_size_limit: int = None,
+        options: dict = None,
     ):
         super().__init__(
             api_key=api_key,
@@ -242,6 +248,7 @@ class VisionLLM(LLM):
             base_url=base_url,
             key_required=key_required,
             token_size_limit=token_size_limit,
+            options=options,
         )
 
     def analyze_image(
@@ -280,6 +287,7 @@ class VisionLLM(LLM):
             model=self.model,
             messages=messages,
             extra_headers=self._get_extra_headers(),
+            extra_body=self.options,
         )
 
         result = chat_completion.choices[0].message.content

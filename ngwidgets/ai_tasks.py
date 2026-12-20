@@ -33,6 +33,9 @@ class ModelConfig:
         None  # A human-readable summary of the model's capabilities
     )
     context_length: Optional[int] = None  # Maximum context window size in tokens
+    options: Optional[Dict[str, Any]] = (
+        None  # endpoint options sent with the body of every request
+    )
     price_per_mtoken: Optional[float] = None  # cost per million tokens in USD
     input_types: List[str] = field(
         default_factory=lambda: ["text"]
@@ -205,6 +208,7 @@ class AITasks:
                     base_url=self.api.base_url,
                     key_required=self.api.key_required,
                     token_size_limit=model.context_length,
+                    options=model.options,
                 )
             else:
                 self._llms[llm_cache_key] = LLM(
@@ -212,6 +216,7 @@ class AITasks:
                     base_url=self.api.base_url,
                     key_required=self.api.key_required,
                     token_size_limit=model.context_length,
+                    options=model.options,
                 )
 
         llm = self._llms[llm_cache_key]
