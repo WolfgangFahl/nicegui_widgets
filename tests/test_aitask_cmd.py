@@ -180,6 +180,35 @@ class TestAITaskCmd(Basetest):
         self.assertEqual(1, exit_code)
         self.assertIn("usage:", output)
 
+    def test_single_task(self):
+        """
+        test that the only task of the configuration is performed
+        if no task is given, also with an empty task prompt, and that
+        the tasks are named if there is more than one of
+        https://github.com/WolfgangFahl/nicegui_widgets/issues/104
+        """
+        yaml_text = AI_TASKS_YAML.replace("prompt: Summarize the document.", "prompt:")
+        self.config.write_text(yaml_text, encoding="utf-8")
+        echo_llm = EchoLLM()
+        argv = ["--config", str(self.config), "--input", str(self.doc)]
+        argv.extend(["--prompt", "Which animal?"])
+        exit_code, output = self.run_cmd(argv, echo_llm)
+        self.assertEqual(0, exit_code)
+        expected = "The quick brown fox.\n\nWhich animal?"
+        self.assertEqual([expected], echo_llm.prompts)
+        self.assertEqual(f"echo: {expected}\n", output)
+        # with two tasks the task has to be given
+        second_task = """    translate:
+        prompt: Translate the document.
+        model: echo
+"""
+        self.config.write_text(AI_TASKS_YAML + second_task, encoding="utf-8")
+        exit_code, output = self.run_cmd(argv)
+        self.assertEqual(1, exit_code)
+        self.assertIn("usage:", output)
+        self.assertIn("no task given with --task", output)
+        self.assertIn("summarize, translate", output)
+
     def test_config_dir(self):
         """
         test the ~/.ai_tasks directory of

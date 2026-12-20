@@ -129,19 +129,41 @@ class AITaskCmd(BaseCmd):
                 prompt = answer
         return prompt
 
-    def get_prompt_text(self, task_prompt: str, args: Namespace) -> str:
+    def get_task_name(self, ai_tasks: AITasks, args: Namespace) -> Optional[str]:
+        """
+        get the name of the task to perform: the task given on the
+        command line or, if there is a prompt, an input or an image
+        to work on, the only task of the configuration
+
+        Args:
+            ai_tasks(AITasks): the configuration
+            args(Namespace): the command line arguments
+
+        Returns:
+            Optional[str]: the task name or None if no task is given
+            and the configuration does not have exactly one task
+        """
+        task_name = args.task
+        has_work = bool(args.prompt or args.input or args.image)
+        if task_name is None and has_work and len(ai_tasks.tasks) == 1:
+            task_name = next(iter(ai_tasks.tasks))
+        return task_name
+
+    def get_prompt_text(self, task_prompt: Optional[str], args: Namespace) -> str:
         """
         compose the prompt text from the task prompt, the input file
         and the prompt of the user
 
         Args:
-            task_prompt(str): the prompt of the task
+            task_prompt(Optional[str]): the prompt of the task
             args(Namespace): the command line arguments
 
         Returns:
             str: the parts separated by an empty line
         """
-        parts: List[str] = [task_prompt.strip()]
+        parts: List[str] = []
+        if task_prompt and task_prompt.strip():
+            parts.append(task_prompt.strip())
         if args.input:
             input_text = Path(args.input).read_text(encoding="utf-8")
             parts.append(input_text.strip())
@@ -203,11 +225,34 @@ class AITaskCmd(BaseCmd):
             if not self.test_tasks(ai_tasks, args):
                 self.exit_code = 1
             handled = True
-        elif args.task:
-            if args.task not in ai_tasks.tasks:
-                available = ", ".join(ai_tasks.tasks.keys())
-                raise ValueError(f"Unknown task '{args.task}'. Available: {available}")
-            task = ai_tasks.tasks[args.task]
+        else:
+            handled = self.perform_task(ai_tasks, args)
+        return handled
+
+    def perform_task(self, ai_tasks: AITasks, args: Namespace) -> bool:
+        """
+        perform the task given on the command line or the only
+        task of the configuration and print the response
+
+        Args:
+            ai_tasks(AITasks): the configuration
+            args(Namespace): the command line arguments
+
+        Returns:
+            bool: True if a task has been performed
+        """
+        available = ", ".join(ai_tasks.tasks.keys())
+        task_name = self.get_task_name(ai_tasks, args)
+        performed = False
+        if task_name is None:
+            self.parser.print_usage()
+            if args.prompt or args.input or args.image:
+                print(f"no task given with --task. Available: {available}")
+            self.exit_code = 1
+        else:
+            if task_name not in ai_tasks.tasks:
+                raise ValueError(f"Unknown task '{task_name}'. Available: {available}")
+            task = ai_tasks.tasks[task_name]
             prompt_text = self.get_prompt_text(task.prompt, args)
             params = {}
             if args.image:
@@ -216,18 +261,15 @@ class AITaskCmd(BaseCmd):
             if args.nolog:
                 log_prompts = False
             response = ai_tasks.perform_task(
-                task_name=args.task,
+                task_name=task_name,
                 model_name=args.model,
                 prompt_override=prompt_text,
                 params=params,
                 log_prompts=log_prompts,
             )
             print(response)
-            handled = True
-        else:
-            self.parser.print_usage()
-            self.exit_code = 1
-        return handled
+            performed = True
+        return performed
 
 
 def main(argv=None) -> int:

@@ -83,7 +83,9 @@ class ModelConfig:
 class TaskConfig:
     """Configuration for an AI task"""
 
-    prompt: str  # The system or user prompt template to send to the model
+    prompt: Optional[str] = (
+        None  # The system or user prompt template to send to the model
+    )
     model: Optional[str] = (
         None  # Key reference to a specific entry in the models dictionary
     )
@@ -281,7 +283,7 @@ class AITasks:
             checks.append(TaskCheck("round trip", True, message))
             message = f"{llm.token_size_limit} tokens, {llm.char_size_limit} characters"
             if input_text is not None:
-                size = len(task.prompt) + len(input_text)
+                size = len(task.prompt or "") + len(input_text)
                 if size > llm.char_size_limit:
                     raise ValueError(
                         f"{message}: the input with {size} characters does not fit"
