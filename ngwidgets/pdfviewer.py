@@ -5,6 +5,7 @@ Created on 2023-09-17
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from nicegui import ui
 
@@ -84,25 +85,7 @@ class pdfviewer(ui.element, component="pdfviewer.js"):
         ui.add_head_html(f"""<link href="{self.urls.url['css']}" rel="stylesheet"/>""")
         self._props["libraryUrl"] = self.urls.url["js_lib"]
         self._props["viewerUrl"] = self.urls.url["js_viewer"]
-        viewer_container_style = """<style>
-  .pdfViewerFrame {
-    position: relative;
-    box-sizing: border-box;
-    border: 1px solid #a0a0a4;
-  }
-  .pdfViewerContainer {
-    overflow: auto;
-    position: absolute;
-    inset: 0;
-    background-color: #d4d4d7;
-  }
-  .pdfViewerContainer .pdfViewer .page {
-    margin: 8px auto;
-    border: none;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  }
-</style>"""
-        ui.add_head_html(viewer_container_style)
+        ui.add_css(Path(__file__).with_suffix(".css"))
 
     def load_pdf(self, pdf_url: str) -> None:
         self.run_method("load_pdf", pdf_url)
