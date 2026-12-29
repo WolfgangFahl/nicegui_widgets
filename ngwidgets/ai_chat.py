@@ -16,7 +16,7 @@ from ngwidgets.llm import LLM
 
 messages: List[Tuple[str, str, str, str]] = []
 llm = LLM()
-chat_icon = "https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/ChatGPT_logo.svg/64px-ChatGPT_logo.svg.png"
+chat_icon = "https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/ChatGPT_logo.svg/60px-ChatGPT_logo.svg.png"
 
 
 @ui.refreshable

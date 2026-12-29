@@ -68,14 +68,14 @@ class ProjectView:
                 self.card_grid = ui.grid(columns=columns)
                 with self.card_grid:
                     if self.project.pypi:
-                        pypi_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/PyPI_logo.svg/64px-PyPI_logo.svg.png' alt='pypi' title='pypi'/>"
+                        pypi_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/6/64/PyPI_logo.svg/60px-PyPI_logo.svg.png' alt='pypi' title='pypi'/>"
                         pypi_link = Link.create(
                             self.project.pypi, f"{pypi_icon}{self.project.package}"
                         )
                         html_markup = pypi_link
                         self.pypi_html = ui.html(html_markup, sanitize=False)
                     if self.project.github:
-                        github_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Octicons-mark-github.svg/32px-Octicons-mark-github.svg.png' alt='github' title='github'/>"
+                        github_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Octicons-mark-github.svg/40px-Octicons-mark-github.svg.png' alt='github' title='github'/>"
                         github_name = self.project.github_repo_name
                         github_html_markup = f"{github_icon}{github_name}"
                         github_link = Link.create(
@@ -103,7 +103,7 @@ class ProjectView:
                             components_count = len(
                                 components.components
                             )  # Assuming get_components returns a list
-                            components_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Octicons-puzzle.svg/32px-Octicons-puzzle.svg.png' alt='components' title='components'/>"
+                            components_icon = "<img src='https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Octicons-puzzle.svg/40px-Octicons-puzzle.svg.png' alt='components' title='components'/>"
                             components_restful_url = (
                                 f"/components/{self.project.solution_id}"
                             )
@@ -153,6 +153,11 @@ class ProjectsView:
             self.last_update_label = ui.label()
             self.update_button = ui.button("Update", on_click=self.update_projects)
             self.update_last_update_label()
+            ui.link(
+                "How to add your project",
+                "https://github.com/WolfgangFahl/nicegui_widgets/issues/52",
+                new_tab=True,
+            )
             self.progress_bar = NiceguiProgressbar(
                 total=100, desc="updating projects", unit="projects"
             )
