@@ -82,8 +82,8 @@ class pdfviewer(ui.element, component="pdfviewer.js"):
         self.urls.configure()
 
         ui.add_head_html(f"""<link href="{self.urls.url['css']}" rel="stylesheet"/>""")
-        ui.add_head_html(f"""<script src="{self.urls.url['js_lib']}"></script>""")
-        ui.add_head_html(f"""<script src="{self.urls.url['js_viewer']}"></script>""")
+        self._props["libraryUrl"] = self.urls.url["js_lib"]
+        self._props["viewerUrl"] = self.urls.url["js_viewer"]
         viewer_container_style = """<style>
   .pdfViewerContainer {
     overflow: auto;

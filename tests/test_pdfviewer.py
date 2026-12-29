@@ -7,8 +7,10 @@ Created on 2023-09-18
 import unittest
 from urllib import request
 
+from nicegui import Client, ui
+
 from ngwidgets.basetest import Basetest
-from ngwidgets.pdfviewer import pdfjs_urls
+from ngwidgets.pdfviewer import pdfjs_urls, pdfviewer
 
 
 class TestPdfViewer(Basetest):
@@ -18,6 +20,19 @@ class TestPdfViewer(Basetest):
 
     def setUp(self, debug=True, profile=True):
         Basetest.setUp(self, debug=debug, profile=profile)
+
+    def test_viewer_scripts(self):
+        """Pass script URLs to the component, including for late mounts."""
+        client = Client(ui.page("/pdfviewer-test"))
+        self.addCleanup(client.delete)
+        with client:
+            viewer = pdfviewer(version="3.11.174", cdn="cdnjs", debug=True)
+        base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174"
+        self.assertEqual(viewer._props["libraryUrl"], f"{base}/pdf.js")
+        self.assertEqual(viewer._props["viewerUrl"], f"{base}/pdf_viewer.js")
+        self.assertIn(f"{base}/pdf_viewer.css", client.head_html)
+        self.assertNotIn(f"{base}/pdf.js", client.head_html)
+        self.assertNotIn(f"{base}/pdf_viewer.js", client.head_html)
 
     def check_content_type(
         self, index, url: str, expected_type: str, timeout: float = 3.2

@@ -1,47 +1,79 @@
-export default {
-  // outer div is container - inner div is viewer
-  template: "<div class='pdfViewerContainer'><div></div></div>",
-  mounted() {
-	// my container
-    const container = this.$el;
-    
-    // check the library is available
-    if (!pdfjsLib.getDocument || !pdfjsViewer.PDFViewer) {
-	}
+// NiceGUI can add the component after the initial HTML response. Scripts
+// inserted as head HTML at that point are inert. Share in-flight downloads
+// across viewers and load the viewer only once PDF.js has executed.
+const scripts = new Map();
 
-	const eventBus = new pdfjsViewer.EventBus();
-
-    // Loading PDF.js and the viewer
-    // (Optionally) enable hyperlinks within PDF files.
-	const pdfLinkService = new pdfjsViewer.PDFLinkService({
-	  eventBus,
-	});
-    const pdfViewer = new pdfjsViewer.PDFViewer({
-      container,
-      eventBus,
-      linkService: pdfLinkService,
+function loadScript(url) {
+  if (!scripts.has(url)) {
+    const loaded = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = url;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        scripts.delete(url);
+        script.remove();
+        reject(new Error("Could not load " + url));
+      };
+      document.head.appendChild(script);
     });
-    pdfLinkService.setViewer(pdfViewer);
+    scripts.set(url, loaded);
+  }
+  return scripts.get(url);
+}
 
-    // Store the pdfViewer instance for other methods
-    this.pdfViewer = pdfViewer;
+export default {
+  template: "<div class='pdfViewerContainer'><div class='pdfViewer'></div></div>",
+  props: {
+    libraryUrl: String,
+    viewerUrl: String,
+  },
+  mounted() {
+    this.ready = this.createViewer();
+    this.ready.catch(console.error);
+  },
+  beforeUnmount() {
+    this.disposed = true;
+    this.loadingTask?.destroy();
   },
   methods: {
-    load_pdf(pdf_url) {
-      // Loading the PDF document
-      const loadingTask = window.pdfjsLib.getDocument(pdf_url);
-      loadingTask.promise.then(
-		(pdfDocument) => {
-        this.pdfViewer.setDocument(pdfDocument);
-      	},
-      	 // Error function
-        (exception) => {
-			console.error(exception);
-		}
-      );
+    async createViewer() {
+      await loadScript(this.libraryUrl);
+      await loadScript(this.viewerUrl);
+      if (this.disposed) return;
+      const { EventBus, PDFLinkService, PDFViewer } = window.pdfjsViewer;
+      const eventBus = new EventBus();
+      const linkService = new PDFLinkService({ eventBus });
+      const viewer = new PDFViewer({
+        container: this.$el,
+        eventBus,
+        linkService,
+        // The read-only widget has no annotation editor or alt-text manager.
+        annotationEditorMode: window.pdfjsLib.AnnotationEditorType.DISABLE,
+      });
+      linkService.setViewer(viewer);
+      return viewer;
     },
-    set_page(page_number) {
-      this.pdfViewer.currentPageNumber = page_number;
+    load_pdf(pdf_url) {
+      this.loaded = this.ready.then(async (viewer) => {
+        if (this.disposed) return;
+        const previous = this.loadingTask;
+        const task = window.pdfjsLib.getDocument(pdf_url);
+        this.loadingTask = task;
+        try {
+          const pdf = await task.promise;
+          if (this.disposed || task !== this.loadingTask) return;
+          viewer.setDocument(pdf);
+          await viewer.firstPagePromise;
+        } finally {
+          await previous?.destroy();
+        }
+      });
+      return this.loaded;
+    },
+    async set_page(page_number) {
+      const viewer = await this.ready;
+      await this.loaded;
+      if (!this.disposed) viewer.currentPageNumber = page_number;
     },
   },
 };
