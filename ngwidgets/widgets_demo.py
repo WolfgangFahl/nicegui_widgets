@@ -12,6 +12,8 @@ import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 from fastapi.responses import Response
 from nicegui import Client, app, run, ui
@@ -189,12 +191,26 @@ class NiceGuiWidgetsDemo(InputWebSolution):
         await self.setup_content_div(show)
 
     async def show_pdf_viewer(self):
+        """
+        show the PDF of the pdf_url below a bar with reload and a link to the original
+        """
+
         def show():
-            self.pdf_viewer = pdfviewer(debug=self.args.debug).classes("w-full h-96")
-            self.tool_button(tooltip="reload", icon="refresh", handler=self.load_pdf)
+            file_name = unquote(Path(urlparse(self.pdf_url).path).name)
+            # fill the page between header and footer
+            with ui.element("div").classes("absolute-full column no-wrap"):
+                with ui.row().classes("w-full items-center q-pa-sm"):
+                    self.tool_button(
+                        tooltip="reload", icon="refresh", handler=self.load_pdf
+                    )
+                    ui.link(file_name, self.pdf_url, new_tab=True)
+                self.pdf_viewer = pdfviewer(debug=self.args.debug).classes(
+                    "w-full col bg-grey-3"
+                )
             self.pdf_viewer.load_pdf(self.pdf_url)
 
         await self.setup_content_div(show)
+        self.log_view.ui_log.set_visibility(False)
 
     async def show_grid(self):
         """

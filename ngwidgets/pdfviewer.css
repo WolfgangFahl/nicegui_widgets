@@ -1,7 +1,6 @@
 /* frame of the pdfviewer: takes the size classes given by the page */
 .pdfViewerFrame {
   position: relative;
-  border: 1px solid;
 }
 
 /* PDF.js needs an absolutely positioned container */
