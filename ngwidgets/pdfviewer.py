@@ -85,11 +85,21 @@ class pdfviewer(ui.element, component="pdfviewer.js"):
         self._props["libraryUrl"] = self.urls.url["js_lib"]
         self._props["viewerUrl"] = self.urls.url["js_viewer"]
         viewer_container_style = """<style>
+  .pdfViewerFrame {
+    position: relative;
+    box-sizing: border-box;
+    border: 1px solid #a0a0a4;
+  }
   .pdfViewerContainer {
     overflow: auto;
     position: absolute;
-    width: 100%;
-    height: 100%;
+    inset: 0;
+    background-color: #d4d4d7;
+  }
+  .pdfViewerContainer .pdfViewer .page {
+    margin: 8px auto;
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   }
 </style>"""
         ui.add_head_html(viewer_container_style)

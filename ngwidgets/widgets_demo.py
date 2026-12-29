@@ -192,6 +192,7 @@ class NiceGuiWidgetsDemo(InputWebSolution):
         def show():
             self.pdf_viewer = pdfviewer(debug=self.args.debug).classes("w-full h-96")
             self.tool_button(tooltip="reload", icon="refresh", handler=self.load_pdf)
+            self.pdf_viewer.load_pdf(self.pdf_url)
 
         await self.setup_content_div(show)
 

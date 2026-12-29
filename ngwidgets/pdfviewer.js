@@ -22,7 +22,10 @@ function loadScript(url) {
 }
 
 export default {
-  template: "<div class='pdfViewerContainer'><div class='pdfViewer'></div></div>",
+  // PDF.js needs an absolutely positioned container; the frame around it
+  // takes the space and the size classes in the page layout.
+  template:
+    "<div class='pdfViewerFrame'><div ref='container' class='pdfViewerContainer'><div class='pdfViewer'></div></div></div>",
   props: {
     libraryUrl: String,
     viewerUrl: String,
@@ -45,7 +48,7 @@ export default {
       const eventBus = new EventBus();
       const linkService = new PDFLinkService({ eventBus });
       const viewer = new PDFViewer({
-        container: this.$el,
+        container: this.$refs.container,
         eventBus,
         linkService,
         // The read-only widget has no annotation editor or alt-text manager.
