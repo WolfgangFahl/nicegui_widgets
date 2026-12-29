@@ -348,6 +348,45 @@ class Project:
         return project
 
     @classmethod
+    def github_url_of_package(cls, info: Dict) -> Optional[str]:
+        """
+        Get the url of the GitHub repository a PyPI package declares.
+
+        The labels of the project urls are free text, so Homepage, homepage
+        and Source Code are as valid as Source, see #51
+
+        Args:
+            info (Dict): The info section of the PyPI package data.
+
+        Returns:
+            Optional[str]: The url of the repository or None if none is declared.
+        """
+        github = None
+        urls = {}
+        for label, url in (info.get("project_urls") or {}).items():
+            urls[re.sub(r"[^a-z]", "", label.lower())] = url
+        # the legacy home page field comes last
+        urls["legacyhomepage"] = info.get("home_page")
+        for label in [
+            "repository",
+            "source",
+            "sourcecode",
+            "github",
+            "code",
+            "home",
+            "homepage",
+            "legacyhomepage",
+        ]:
+            match = re.match(
+                r"https?://(?:www\.)?github\.com/([^/\s?#]+)/([^/\s?#]+)",
+                urls.get(label) or "",
+            )
+            if match and not github:
+                repo_name = re.sub(r"\.git$", "", match.group(2))
+                github = f"https://github.com/{match.group(1)}/{repo_name}"
+        return github
+
+    @classmethod
     def from_pypi(cls, package_info: Dict) -> "Project":
         """
         Class method to create a Project instance from a PyPI package.
@@ -359,22 +398,7 @@ class Project:
             Project: An instance of the Project class filled with PyPI package details.
         """
         info = package_info.get("info", {})
-        github = None
-        project_urls = info.get("project_urls", {})
-        if project_urls:
-            # Preferred keys for GitHub URLs
-            preferred_keys = ["Repository", "Source", "Home"]
-            github_base_url = "https://github.com/"
-
-            # Iterate over the preferred keys and check if any URL starts with the GitHub base URL
-            for key in preferred_keys:
-                url = project_urls.get(key)
-                if url and url.startswith(github_base_url):
-                    github = url
-                    break
-            else:
-                # If no GitHub URL is found, you may choose to handle this case (e.g., logging, fallback logic)
-                github = None
+        github = cls.github_url_of_package(info)
 
         project = cls(
             name=info.get("name"),
@@ -613,6 +637,8 @@ class Projects:
         # package it is derived from, so the best ranked package is merged and
         # the others stay visible as their own pypi entries
         rank_by_repo = {}
+        # packages that do not declare a repository
+        unlinked = []
 
         # Merge PyPI projects into the GitHub projects
         for pypi in pypi_projects:
@@ -653,9 +679,10 @@ class Projects:
                         self.projects.append(pypi)
             else:
                 # PyPI project without a GitHub URL
-                self.projects.append(pypi)
+                unlinked.append(pypi)
             if progress_bar:
                 progress_bar.update(1)
+        self.merge_by_name(unlinked)
         # sort projects by name
         self.projects = sorted(
             self.projects, key=lambda comp: comp.name.lower() if comp.name else ""
@@ -699,6 +726,42 @@ class Projects:
             if repo_key.endswith(".git"):
                 repo_key = repo_key[: -len(".git")]
         return repo_key
+
+    def name_key(self, name: Optional[str]) -> str:
+        """
+        Get the comparable form of a package or repository name.
+
+        Args:
+            name (Optional[str]): The name.
+
+        Returns:
+            str: The name normalized the way PyPI does it.
+        """
+        name_key = re.sub(r"[-_.]+", "-", name or "").lower()
+        return name_key
+
+    def merge_by_name(self, pypi_projects: List[Project]):
+        """
+        Merge PyPI projects that declare no repository by their name, see #51
+
+        A package is only merged if exactly one repository has its name and
+        no other package is merged with that repository yet. All others are
+        added as entries of their own.
+
+        Args:
+            pypi_projects (List[Project]): The PyPI projects without a GitHub url.
+        """
+        projects_by_name = {}
+        for project in self.projects:
+            if project.github:
+                name_key = self.name_key(project.github_repo_name)
+                projects_by_name.setdefault(name_key, []).append(project)
+        for pypi in pypi_projects:
+            candidates = projects_by_name.get(self.name_key(pypi.package), [])
+            if len(candidates) == 1 and not candidates[0].pypi:
+                candidates[0].merge_pypi(pypi)
+            else:
+                self.projects.append(pypi)
 
     def merge_rank(self, pypi, repo_key: str) -> tuple:
         """

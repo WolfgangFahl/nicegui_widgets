@@ -232,6 +232,57 @@ class TestNiceguiProjects(Basetest):
             if Path(test_directory).exists():
                 Path(test_directory).rmdir()
 
+    def test_github_url_of_package(self):
+        """
+        Test getting the declared GitHub repository of a PyPI package.
+        """
+        url = "https://github.com/owner/repo"
+        cases = [
+            ({"project_urls": {"Source": url}}, url),
+            ({"project_urls": {"Homepage": url}}, url),
+            ({"project_urls": {"homepage": f"{url}.git"}}, url),
+            ({"project_urls": {"Source Code": f"{url}/tree/main"}}, url),
+            ({"project_urls": {"Issues": f"{url}/issues"}}, None),
+            ({"project_urls": {"Homepage": "https://github.com/owner"}}, None),
+            ({"project_urls": {"Homepage": "https://x.org", "Repository": url}}, url),
+            ({"project_urls": None, "home_page": url}, url),
+            ({}, None),
+        ]
+        for info, expected in cases:
+            with self.subTest(info=info):
+                self.assertEqual(expected, Project.github_url_of_package(info))
+
+    def test_merge_by_name(self):
+        """
+        Test merging PyPI packages that declare no repository.
+        """
+
+        def github(owner: str, name: str) -> Project:
+            project = Project(
+                name=name,
+                github=f"https://github.com/{owner}/{name}",
+                github_owner=owner,
+                github_repo_name=name,
+            )
+            return project
+
+        def pypi(name: str) -> Project:
+            project = Project(name=name, package=name, pypi=f"https://pypi/{name}")
+            return project
+
+        projects = Projects(topic="nicegui")
+        unique = github("a", "nicegui_one")
+        taken = github("a", "taken")
+        taken.merge_pypi(pypi("other"))
+        projects.projects = [unique, github("a", "two"), github("b", "Two"), taken]
+        projects.merge_by_name([pypi(n) for n in ["nicegui-one", "two", "taken", "x"]])
+        # merged since there is exactly one repository of that name
+        self.assertEqual("nicegui-one", unique.package)
+        # ambiguous, already merged and unknown packages stay separate
+        self.assertEqual("other", taken.package)
+        separate = [p.package for p in projects.projects if not p.github]
+        self.assertEqual(["two", "taken", "x"], separate)
+
     def test_components_from_url(self):
         """
         test loading components from url
