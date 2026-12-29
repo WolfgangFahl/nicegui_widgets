@@ -34,6 +34,7 @@ export default {
   beforeUnmount() {
     this.disposed = true;
     this.loadingTask?.destroy();
+    this.shownTask?.destroy();
   },
   methods: {
     async createViewer() {
@@ -56,16 +57,22 @@ export default {
     load_pdf(pdf_url) {
       this.loaded = this.ready.then(async (viewer) => {
         if (this.disposed) return;
-        const previous = this.loadingTask;
         const task = window.pdfjsLib.getDocument(pdf_url);
         this.loadingTask = task;
         try {
           const pdf = await task.promise;
           if (this.disposed || task !== this.loadingTask) return;
+          const previous = this.shownTask;
+          this.shownTask = task;
           viewer.setDocument(pdf);
-          await viewer.firstPagePromise;
-        } finally {
           await previous?.destroy();
+          await viewer.firstPagePromise;
+        } catch (exception) {
+          // log the error and keep the document shown so far
+          if (!this.disposed) console.error(exception);
+        } finally {
+          // release a failed or superseded task
+          if (task !== this.shownTask) await task.destroy();
         }
       });
       return this.loaded;
